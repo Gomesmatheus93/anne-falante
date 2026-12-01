@@ -1,0 +1,22 @@
+{
+  "foto": "ane.png",
+  "boca": {
+    "x": 643,
+    "y": 741,
+    "largura": 156,
+    "curva": 30,
+    "queixo_largura": 230,
+    "queixo_altura": 125,
+    "abertura_max": 11
+  },
+  "centro_aneis": { "x": 640, "y": 620 },
+  "videos": {
+    "ociosa": "ociosa.webm",
+    "ouvindo": "ouvindo.webm",
+    "pensando": "ouvindo.webm",
+    "falando": "falando.webm"
+  },
+  "video_centro_aneis": { "x": 360, "y": 588 },
+  "boca_atraso_ms": 0,
+  "falando_modo": "video"
+}

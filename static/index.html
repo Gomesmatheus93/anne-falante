@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ane ao vivo · Alle Energia</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body data-estado="ociosa">
+  <canvas id="fundo"></canvas>
+  <canvas id="aneis"></canvas>
+
+  <div id="palco">
+    <div id="avatar"></div>
+  </div>
+
+  <header id="topo">
+    <div class="marca">
+      <span class="nome">ANE</span>
+      <span class="cargo">Assistente virtual · Alle Energia</span>
+    </div>
+    <div id="conexao" data-tipo="conectando"><span class="ponto"></span><span id="conexao-texto">Conectando...</span></div>
+  </header>
+
+  <div id="estado"><span class="ponto"></span><span id="estado-texto">Pronta para conversar</span></div>
+
+  <section id="legenda" aria-live="polite">
+    <p id="legenda-voce"></p>
+    <p id="legenda-ane"></p>
+  </section>
+
+  <div id="erro" role="alert"></div>
+  <div id="aviso"></div>
+
+  <nav id="controles">
+    <button id="btn-mudo" title="Silenciar microfone"><kbd>M</kbd><span>Microfone</span></button>
+    <button id="btn-modo" title="Alternar modo de fala"><kbd>P</kbd><span>Fala automática</span></button>
+    <button id="btn-reiniciar" title="Reiniciar conversa"><kbd>R</kbd><span>Reiniciar</span></button>
+    <button id="btn-legenda" title="Legenda"><kbd>L</kbd><span>Legenda</span></button>
+    <button id="btn-tela" title="Tela cheia"><kbd>F</kbd><span>Tela cheia</span></button>
+    <select id="sel-mic" title="Microfone usado pela Ane"></select>
+  </nav>
+
+  <div id="inicio">
+    <div class="cartao">
+      <div class="titulo">Ane <span>ao vivo</span></div>
+      <p>Clique ou aperte <kbd>Enter</kbd> para começar</p>
+      <small>O navegador vai pedir permissão para usar o microfone.</small>
+    </div>
+  </div>
+
+  <div id="depuracao" hidden>
+    mic <span id="nivel-mic">0</span> · ane <span id="nivel-ane">0</span> ·
+    portão <span id="portao">-</span> · latência <span id="latencia">-</span> ·
+    vídeo <span id="info-video">-</span> · (D oculta)
+  </div>
+
+  <script src="/static/app.js"></script>
+  <script src="/static/avatar.js"></script>
+  <script type="module" src="/static/simli.js"></script>
+  <script type="module" src="/static/liveavatar.js"></script>
+  <script type="module" src="/static/anam.js"></script>
+</body>
+</html>

@@ -1,0 +1,220 @@
+/* Ane ao vivo — interface em tela cheia, fundo escuro, avatar no centro. */
+:root {
+  --roxo: #7c4dff;
+  --laranja: #ff8a1f;
+  --verde: #2de2c4;
+  --azul: #7890ff;
+  --texto: #e8ecf8;
+  --cor: var(--roxo);
+}
+body[data-estado="ouvindo"]  { --cor: var(--verde); }
+body[data-estado="pensando"] { --cor: var(--laranja); }
+body[data-estado="falando"]  { --cor: var(--azul); }
+
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #03040a; }
+body {
+  color: var(--texto);
+  font-family: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  cursor: default;
+}
+body.iniciado:not(.mouse) { cursor: none; }
+
+#fundo, #aneis { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+
+/* ---------- avatar ---------- */
+#palco {
+  position: fixed; inset: 0;
+  display: flex; align-items: flex-end; justify-content: center;
+  pointer-events: none;
+}
+#avatar {
+  position: relative;
+  height: min(92vh, 150vw);
+  aspect-ratio: 1080 / 1350;
+  transform-origin: 50% 100%;
+  opacity: 0; transition: opacity .8s ease;
+  will-change: transform;
+}
+body.avatar-pronta #avatar { opacity: 1; }
+#avatar .camada {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  object-fit: contain;
+  /* funde a base e as laterais da foto com o fundo (esconde o corte dos ombros) */
+  -webkit-mask-image: linear-gradient(to bottom, #000 72%, transparent 100%),
+                      linear-gradient(to right, transparent 0%, #000 14%, #000 86%, transparent 100%);
+  -webkit-mask-composite: source-in;
+          mask-image: linear-gradient(to bottom, #000 72%, transparent 100%),
+                      linear-gradient(to right, transparent 0%, #000 14%, #000 86%, transparent 100%);
+          mask-composite: intersect;
+}
+/* vídeo 9:16 tem só cabeça e ombros: quadro maior, base sai da tela */
+body.modo-video #avatar { height: min(112vh, 190vw); margin-bottom: -14vh; }
+/* os <video> só servem de fonte para o canvas (que é o que aparece) */
+#avatar video.fonte {
+  position: absolute; left: 0; top: 0; width: 2px; height: 2px;
+  opacity: 0; pointer-events: none;
+}
+#avatar.sem-avatar::after {
+  content: "Coloque a foto da Ane em assets/ane.png";
+  position: absolute; inset: 40% 10% auto; text-align: center; opacity: .6;
+}
+
+/* ---------- avatar ao vivo (Anam, LiveAvatar ou Simli): painel grande 3:2 ---------- */
+/* Largura máxima = tamanho real do vídeo do Anam (1152 px): sem ampliação, imagem nítida.
+   A altura cabe entre o topo e a legenda. */
+:root { --energia: 0; }
+.quadro-vivo {
+  position: fixed; left: 50%; top: 84px;
+  width: min(1152px, 92vw, calc((100vh - 250px) * 1.5)); aspect-ratio: 3 / 2;
+  transform: translateX(-50%);
+  border-radius: 20px; overflow: hidden;
+  background: #0b1024;
+  /* brilho em volta do painel, pulsando com a voz (--energia vem do avatar.js) */
+  box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--cor) calc(45% + var(--energia) * 45%), transparent),
+              0 0 calc(40px + var(--energia) * 70px) color-mix(in srgb, var(--cor) calc(30% + var(--energia) * 40%), transparent),
+              0 30px 80px rgba(0, 0, 0, .55);
+  opacity: 0; pointer-events: none; transition: opacity .6s ease;
+}
+.quadro-vivo video { width: 100%; height: 100%; object-fit: cover; display: block; }
+body.modo-ao-vivo .quadro-vivo.em-uso { opacity: 1; }
+body.modo-ao-vivo #avatar { opacity: 0 !important; }
+
+/* ---------- topo ---------- */
+#topo {
+  position: fixed; top: 0; left: 0; right: 0;
+  display: flex; justify-content: space-between; align-items: center;
+  padding: 22px 30px;
+}
+.marca { display: flex; flex-direction: column; gap: 2px; }
+.marca .nome {
+  font-size: 1.5rem; font-weight: 700; letter-spacing: .45em;
+  background: linear-gradient(90deg, #fff, var(--cor)); -webkit-background-clip: text; background-clip: text;
+  color: transparent; transition: all .4s;
+}
+.marca .cargo { font-size: .78rem; letter-spacing: .12em; opacity: .55; text-transform: uppercase; }
+
+#conexao {
+  display: flex; align-items: center; gap: .5em;
+  font-size: .78rem; opacity: .55; transition: opacity .3s;
+}
+#conexao[data-tipo="erro"] { opacity: 1; color: #ff8fa6; }
+#conexao .ponto, #estado .ponto { width: 8px; height: 8px; border-radius: 50%; background: #f5c542; }
+#conexao[data-tipo="ok"] .ponto { background: #39d98a; box-shadow: 0 0 8px #39d98a; }
+#conexao[data-tipo="erro"] .ponto { background: #ff5577; box-shadow: 0 0 8px #ff5577; }
+
+/* ---------- estado ---------- */
+#estado {
+  position: fixed; left: 50%; top: 24px; transform: translateX(-50%);
+  display: flex; align-items: center; gap: .6em;
+  padding: .5em 1.2em; border-radius: 999px;
+  background: rgba(10, 14, 32, .55); backdrop-filter: blur(10px);
+  border: 1px solid color-mix(in srgb, var(--cor) 55%, transparent);
+  color: var(--cor); font-size: .85rem; letter-spacing: .14em; text-transform: uppercase;
+  transition: color .3s, border-color .3s;
+  opacity: 0;
+}
+body.iniciado #estado { opacity: 1; transition: opacity .6s, color .3s, border-color .3s; }
+#estado .ponto { background: var(--cor); box-shadow: 0 0 10px var(--cor); }
+body[data-estado="ouvindo"] #estado .ponto,
+body[data-estado="falando"] #estado .ponto { animation: pulsa 0.9s ease-in-out infinite; }
+body[data-estado="pensando"] #estado .ponto { animation: pulsa 0.5s ease-in-out infinite; }
+@keyframes pulsa { 50% { transform: scale(1.7); opacity: .6; } }
+
+/* ---------- legenda ---------- */
+#legenda {
+  position: fixed; left: 50%; bottom: 7vh; transform: translate(-50%, 12px);
+  width: min(900px, 88vw);
+  padding: 1em 1.4em; border-radius: 16px;
+  background: rgba(6, 9, 22, .62); backdrop-filter: blur(14px);
+  border: 1px solid rgba(255, 255, 255, .08);
+  text-align: center;
+  opacity: 0; transition: opacity .35s, transform .35s;
+  pointer-events: none;
+}
+#legenda.visivel { opacity: 1; transform: translate(-50%, 0); }
+body.sem-legenda #legenda { display: none; }
+#legenda p { margin: 0; }
+#legenda-voce { font-size: .95rem; opacity: .6; font-style: italic; }
+#legenda-voce:empty { display: none; }
+#legenda-voce:not(:empty) + #legenda-ane:not(:empty) { margin-top: .45em; }
+#legenda-ane {
+  font-size: clamp(1.1rem, 2.1vw, 1.6rem); line-height: 1.4; font-weight: 500;
+  max-height: 4.3em; overflow: hidden;
+}
+
+/* ---------- avisos ---------- */
+#erro {
+  position: fixed; left: 50%; top: 84px; transform: translateX(-50%);
+  max-width: min(640px, 90vw);
+  padding: .9em 1.3em; border-radius: 12px;
+  background: rgba(70, 14, 32, .88); border: 1px solid #ff5577; color: #ffe1e8;
+  font-size: 1rem; text-align: center;
+  opacity: 0; pointer-events: none; transition: opacity .3s;
+}
+#erro.visivel { opacity: 1; }
+#aviso {
+  position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%) scale(.96);
+  padding: .7em 1.3em; border-radius: 12px;
+  background: rgba(8, 12, 28, .8); backdrop-filter: blur(8px);
+  font-size: 1.05rem; opacity: 0; pointer-events: none; transition: all .25s;
+}
+#aviso.visivel { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+
+/* ---------- controles ---------- */
+#controles {
+  position: fixed; right: 22px; bottom: 20px;
+  display: flex; gap: 8px;
+  opacity: 0; transition: opacity .4s;
+}
+body.mouse #controles, body:not(.iniciado) #controles { opacity: 0; }
+body.iniciado.mouse #controles { opacity: 1; }
+#controles button {
+  display: flex; align-items: center; gap: .45em;
+  background: rgba(10, 14, 32, .7); color: var(--texto);
+  border: 1px solid rgba(255, 255, 255, .12); border-radius: 10px;
+  padding: .55em .8em; font: inherit; font-size: .8rem; cursor: pointer;
+  backdrop-filter: blur(8px);
+}
+#controles button:hover { border-color: var(--cor); }
+#sel-mic {
+  max-width: 260px;
+  background: rgba(10, 14, 32, .85); color: var(--texto);
+  border: 1px solid rgba(255, 255, 255, .12); border-radius: 10px;
+  padding: .5em .6em; font: inherit; font-size: .8rem; cursor: pointer;
+}
+#sel-mic:hover { border-color: var(--cor); }
+#controles button.ativo { border-color: var(--laranja); color: #ffd2a8; }
+#btn-legenda.ativo { border-color: rgba(255, 255, 255, .12); color: var(--texto); }
+kbd {
+  font: 600 .72rem ui-monospace, monospace;
+  padding: .1em .45em; border-radius: 5px;
+  background: rgba(255, 255, 255, .1); border: 1px solid rgba(255, 255, 255, .15);
+}
+
+/* ---------- tela inicial ---------- */
+#inicio {
+  position: fixed; inset: 0;
+  display: flex; align-items: flex-end; justify-content: center;
+  padding-bottom: 10vh;
+  background: linear-gradient(to top, rgba(3, 4, 10, .85), rgba(3, 4, 10, 0) 55%);
+  cursor: pointer; transition: opacity .6s;
+}
+body.iniciado #inicio { opacity: 0; pointer-events: none; }
+#inicio .cartao {
+  text-align: center; padding: 1.4em 2.4em; border-radius: 18px;
+  background: rgba(8, 12, 28, .6); backdrop-filter: blur(12px);
+  border: 1px solid color-mix(in srgb, var(--roxo) 50%, transparent);
+  box-shadow: 0 0 40px rgba(124, 77, 255, .25);
+}
+#inicio .titulo { font-size: 2.2rem; font-weight: 700; letter-spacing: .08em; }
+#inicio .titulo span { color: var(--laranja); font-weight: 400; }
+#inicio p { margin: .5em 0 .3em; font-size: 1.1rem; }
+#inicio small { opacity: .5; }
+
+/* ---------- depuração ---------- */
+#depuracao {
+  position: fixed; bottom: 10px; left: 14px;
+  font: 12px ui-monospace, monospace; opacity: .6;
+  background: rgba(0, 0, 0, .5); padding: 4px 8px; border-radius: 6px;
+}

@@ -1,0 +1,12 @@
+Arquivos de terceiros (não editar):
+
+simli-client.esm.js — simli-client 3.2.0 (MIT, https://github.com/simliai/simli-client)
+  empacotado com livekit-client 2.26.0 (Apache-2.0, https://github.com/livekit/client-sdk-js)
+  comando: esbuild entrada.js --bundle --format=esm --platform=browser --minify
+  entrada.js: export { SimliClient, LogLevel } from "simli-client";
+
+livekit-client.esm.js — livekit-client 2.26.0 (Apache-2.0), usado pelo LiveAvatar
+  entrada: export { Room, RoomEvent, Track } from "livekit-client";
+
+anam-sdk.esm.js — @anam-ai/js-sdk 4.29.3 (MIT, https://github.com/anam-org/javascript-sdk)
+  entrada: export { createClient, AnamEvent } from "@anam-ai/js-sdk";

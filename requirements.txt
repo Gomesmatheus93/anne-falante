@@ -1,0 +1,9 @@
+google-genai>=3.6.1
+fastapi>=0.115
+uvicorn[standard]>=0.30
+python-dotenv>=1.0
+# Só para os scripts de terminal (teste_terminal.py e comparar_vozes.py):
+sounddevice>=0.5
+numpy>=1.26
+# Só para gerar_videos.py (precisa também do ffmpeg instalado no sistema):
+pillow>=10
