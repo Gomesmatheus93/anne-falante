@@ -46,6 +46,25 @@ class Config:
     anam_modelo: str         # cara-4.1-express (rápido) | cara-4 | cara-4-latest
     # Qual avatar ao vivo usar: anam | liveavatar | simli | nenhum. Vazio = o primeiro com chave.
     avatar_ao_vivo: str
+    entrada_digital: bool    # entrada da Ane com efeito de materialização na primeira deixa
+    # Cérebro: "claude" = o Claude decide o que a Ane diz e o Gemini só ouve e fala;
+    # "gemini" = o Gemini faz tudo sozinho (mais rápido). Vazio = claude se houver chave.
+    cerebro: str
+    anthropic_chave: str
+    claude_modelo: str
+    claude_esforco: str      # low | medium | high (mais alto = respostas mais pensadas, mais lentas)
+    # Anam completo: o Anam ouve e fala (voz própria); o Claude só pensa. Sem Gemini na conversa.
+    anam_conversa: bool
+    anam_voz: str            # voiceId do Anam (voz feminina brasileira)
+    anam_fim_fala: float     # 0 a 1: quão rápido o Anam decide que você terminou de falar
+
+    def conversa_anam(self) -> bool:
+        return self.anam_conversa and self.usar_claude() and self.provedor_ao_vivo() == "anam"
+
+    def usar_claude(self) -> bool:
+        if self.cerebro == "gemini":
+            return False
+        return bool(self.anthropic_chave)
 
     def provedor_ao_vivo(self) -> str | None:
         disponiveis = {
@@ -82,4 +101,12 @@ def carregar() -> Config:
         anam_avatar=os.getenv("ANAM_AVATAR_ID", "").strip(),
         anam_modelo=os.getenv("ANAM_MODELO", "").strip() or "cara-4.1-express",
         avatar_ao_vivo=os.getenv("AVATAR_AO_VIVO", "").strip().lower(),
+        entrada_digital=os.getenv("ENTRADA_DIGITAL", "1").strip().lower() not in ("0", "nao", "não", "false", "off"),
+        cerebro=os.getenv("CEREBRO", "").strip().lower(),
+        anthropic_chave=os.getenv("ANTHROPIC_API_KEY", "").strip(),
+        claude_modelo=os.getenv("CLAUDE_MODELO", "").strip() or "claude-opus-5-5",
+        claude_esforco=os.getenv("CLAUDE_ESFORCO", "").strip().lower() or "low",
+        anam_conversa=os.getenv("ANAM_CONVERSA", "1").strip().lower() not in ("0", "nao", "não", "false", "off"),
+        anam_voz=os.getenv("ANAM_VOZ", "").strip() or "76b011eb-f2bd-5800-a226-c26a3336cbe7",   # Raquel (BR)
+        anam_fim_fala=_num("ANAM_FIM_FALA", 0.6),
     )

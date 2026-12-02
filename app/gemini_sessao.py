@@ -20,6 +20,7 @@ from fastapi import WebSocket
 from google import genai
 from google.genai import types
 
+from .claude_cerebro import FERRAMENTA, INSTRUCAO_VOZ, CerebroClaude, ferramenta_gemini, mensagem_amigavel_claude
 from .config import RAIZ, Config
 from .liveavatar import SessaoLiveAvatar
 from .persona import instrucao_sistema
@@ -58,6 +59,7 @@ def montar_config(cfg: Config, handle: str | None) -> types.LiveConnectConfig:
         prefix_padding_ms=cfg.vad_prefixo_ms,
         silence_duration_ms=cfg.vad_silencio_ms,
     )
+    claude = cfg.usar_claude()
     return types.LiveConnectConfig(
         response_modalities=["AUDIO"],
         speech_config=types.SpeechConfig(
@@ -65,8 +67,11 @@ def montar_config(cfg: Config, handle: str | None) -> types.LiveConnectConfig:
                 prebuilt_voice_config=types.PrebuiltVoiceConfig(voice_name=cfg.voz)
             )
         ),
-        system_instruction=instrucao_sistema(),
-        input_audio_transcription=types.AudioTranscriptionConfig(),
+        # Com o Claude como cérebro, o Gemini só ouve, chama a ferramenta e lê a resposta em voz alta.
+        system_instruction=INSTRUCAO_VOZ if claude else instrucao_sistema(),
+        tools=[ferramenta_gemini()] if claude else None,
+        # transcrição da sua fala em português do Brasil (legenda melhor e menos "espanhol" imaginado)
+        input_audio_transcription=types.AudioTranscriptionConfig(language_codes=["pt-BR"]),
         output_audio_transcription=types.AudioTranscriptionConfig(),
         realtime_input_config=types.RealtimeInputConfig(automatic_activity_detection=deteccao),
         # Retomada: permite reconectar mantendo o contexto (handle vale ~2 h).
@@ -118,6 +123,11 @@ class Ponte:
         self.audio_no_turno = 0
         self.avatar: SessaoLiveAvatar | None = None   # avatar ao vivo (LiveAvatar), se ativo
         self._avatar_iniciando = False
+        self.cerebro = (CerebroClaude(cfg.anthropic_chave, cfg.claude_modelo, cfg.claude_esforco)
+                        if cfg.usar_claude() else None)
+        self._consultas: dict[str, asyncio.Task] = {}   # chamadas ao Claude em andamento (por id)
+        if self.cerebro:
+            log.info("cérebro: Claude (%s, esforço %s); Gemini só ouve e fala", cfg.claude_modelo, cfg.claude_esforco)
 
     # ---------- utilitários ----------
     def _enviar(self, dados):
@@ -210,7 +220,7 @@ class Ponte:
                         asyncio.create_task(self.reconectar.wait()),
                     ]
                     feitas, _ = await asyncio.wait([*tarefas, leitor], return_when=asyncio.FIRST_COMPLETED)
-                    for t in tarefas:
+                    for t in [*tarefas, *self._consultas.values()]:
                         t.cancel()
                     await asyncio.gather(*tarefas, return_exceptions=True)
                     for t in feitas:
@@ -279,6 +289,8 @@ class Ponte:
             elif tipo == "reiniciar":
                 log.info("conversa reiniciada pelo usuário")
                 self.handle = None
+                if self.cerebro:
+                    self.cerebro.reiniciar()     # relê persona.md e esquece a conversa
                 self.reconectar.set()
                 if self._avatar_ativo():
                     asyncio.create_task(self.avatar.interromper())
@@ -308,6 +320,37 @@ class Ponte:
                 await sessao.send_realtime_input(audio_stream_end=True)
             elif tipo == "fim_audio":
                 await sessao.send_realtime_input(audio_stream_end=True)
+
+    # ---------- Claude (cérebro) ----------
+    def _consultar_claude(self, sessao, chamada):
+        """Roda em paralelo para não travar o recebimento (interrupções continuam funcionando)."""
+        if chamada.name != FERRAMENTA or not self.cerebro:
+            return
+        id_ = chamada.id or ""
+        # guarda a transcrição AGORA: o Gemini fecha o turno logo depois e ela seria apagada
+        tarefa = asyncio.create_task(self._responder_claude(sessao, chamada, self.texto_usuario.strip()))
+        self._consultas[id_] = tarefa
+        tarefa.add_done_callback(lambda _t: self._consultas.pop(id_, None))
+
+    async def _responder_claude(self, sessao, chamada, transcrito: str):
+        entendido = str((chamada.args or {}).get("fala") or "").strip()
+        # A transcrição do áudio é a fonte principal; o entendimento do Gemini ajuda quando ela falha.
+        fala = transcrito or entendido
+        if transcrito and entendido and entendido.lower() != transcrito.lower():
+            fala = f"{transcrito}\n(outra leitura do mesmo áudio: {entendido})"
+        try:
+            texto = await self.cerebro.responder(fala)
+        except asyncio.CancelledError:
+            raise
+        except Exception as e:
+            log.warning("erro ao consultar o Claude: %r", e)
+            self._enviar({"tipo": "erro", "mensagem": mensagem_amigavel_claude(e)})
+            texto = "Desculpe, tive um probleminha de conexão. Pode repetir, por favor?"
+        try:
+            await sessao.send_tool_response(function_responses=[types.FunctionResponse(
+                id=chamada.id, name=chamada.name, response={"texto": texto})])
+        except Exception as e:                  # sessão reconectou/reiniciou no meio da consulta
+            log.info("resposta do Claude descartada (sessão mudou): %r", e)
 
     async def _reconectar_em(self, segundos: float):
         await asyncio.sleep(segundos)
@@ -347,6 +390,16 @@ class Ponte:
                         if self._avatar_ativo():
                             await self.avatar.ouvindo(False)
 
+                if msg.tool_call and msg.tool_call.function_calls:
+                    for chamada in msg.tool_call.function_calls:
+                        self._consultar_claude(sessao, chamada)
+                if msg.tool_call_cancellation and msg.tool_call_cancellation.ids:
+                    for id_ in msg.tool_call_cancellation.ids:      # você interrompeu antes da resposta
+                        tarefa = self._consultas.pop(id_, None)
+                        if tarefa:
+                            tarefa.cancel()
+                            log.info("consulta ao Claude cancelada (interrupção)")
+
                 sc = msg.server_content
                 if not sc:
                     continue
@@ -377,7 +430,12 @@ class Ponte:
                     self._enviar({"tipo": "transcricao", "quem": "ane", "texto": sc.output_transcription.text})
                 if (sc.generation_complete or sc.turn_complete) and self._avatar_ativo():
                     await self.avatar.fim_fala()                # fecha a fala (se houver uma aberta)
-                if sc.turn_complete:
+                if sc.turn_complete and self._consultas and not self.audio_no_turno:
+                    # Turno que só chamou o Claude: a fala vem no próximo turno. Não avisa a página
+                    # (ela continua "pensando") nem conta como "encerrou sem responder".
+                    log.info("turno: você=%r | consultando o Claude...", self.texto_usuario.strip())
+                    self.texto_usuario = ""
+                elif sc.turn_complete:
                     log.info("turno: você=%r | Ane=%r | áudio=%.1f s | motivo=%s",
                              self.texto_usuario.strip(), self.texto_ane.strip(),
                              self.audio_no_turno / 48000, sc.turn_complete_reason)

@@ -33,6 +33,7 @@ const est = {
   nivelAne: 0,
   historicoNivel: [],    // [[horário, rms], ...] da voz dela, para sincronizar a boca
   visual: "ociosa",      // ociosa | ouvindo | pensando | falando
+  conversaAnam: false,   // Anam completo: o Anam ouve e fala, o Claude pensa (sem Gemini)
   legenda: localStorage.getItem("ane.legenda") !== "0",
   textoVoce: "", textoAne: "", legendaTimer: null,
 };
@@ -66,11 +67,12 @@ function tratarMensagem(m) {
     case "config":
       est.ecoPortao = m.eco_portao;
       est.ecoSegurarMs = m.eco_segurar_ms;
+      est.conversaAnam = m.conversa === "anam";
       break;
     case "estado":
       est.pronta = m.valor === "pronta";
       if (est.pronta) { indicador("ok", "Conectada"); erro(null); }
-      else indicador("conectando", "Conectando ao Gemini...");
+      else indicador("conectando", est.conversaAnam ? "Conectando..." : "Conectando ao Gemini...");
       break;
     case "erro":
       erro(m.mensagem);
@@ -94,6 +96,15 @@ function tratarMensagem(m) {
     case "transcricao":
       adicionarFala(m.quem, m.texto);
       break;
+    case "resposta":     // pedaço da resposta do Claude: o Anam já vai falando
+      if (window.aneEntrada) window.aneEntrada.disparar();
+      if (window.aneAnam) window.aneAnam.falarPedaco(m.id, m.texto);
+      adicionarFala("ane", m.texto);
+      break;
+    case "resposta_fim":
+      if (window.aneAnam) window.aneAnam.fimResposta(m.id);
+      fimDeTurno();
+      break;
     case "turno_fim":
       est.aguardandoAudio = true;
       if (window.aneAnam) window.aneAnam.fimFala();     // fecha a fala da avatar ao vivo
@@ -106,6 +117,7 @@ function tratarMensagem(m) {
 async function iniciar() {
   if (est.iniciado) return;
   est.iniciado = true;
+  if (window.aneEntrada) window.aneEntrada.armar();   // Ane escondida até a primeira deixa
 
   est.ctxRep = new AudioContext({ sampleRate: 24000, latencyHint: "interactive" });
   let ctxCap = new AudioContext({ sampleRate: 16000, latencyHint: "interactive" });
@@ -263,6 +275,7 @@ async function listarMicrofones() {
 
 async function escolherMicrofone(deviceId) {
   localStorage.setItem("ane.mic", deviceId);
+  if (window.aneAnam) window.aneAnam.trocarMicrofone(deviceId);
   if (await reabrirMicrofone(deviceId)) {
     erroMicrofone = false;
     erro(null);
@@ -275,6 +288,11 @@ function aoCapturar(pcm, rms) {
   est.nivelMic = rms;
   est.micMax = Math.max(est.micMax, rms);
   if (!est.pronta || est.mudo) return;
+  if (est.conversaAnam) {
+    // o Anam tem o microfone dele; aqui só medimos (estado "ouvindo" e reconexão do avatar)
+    if (rms > LIMIAR_VOZ && !est.tocando && (est.modo !== "ptt" || est.pttAtivo)) est.ultimaVoz = agora;
+    return;
+  }
 
   let enviar = true;
   if (est.modo === "ptt") {
@@ -295,6 +313,9 @@ function aoCapturar(pcm, rms) {
 
 function receberAudio(buf) {
   if (!est.noRep) return;
+  // Entrada digital: dispara quando chega a 1ª resposta da Ane (e não na 1ª pausa do Flávio,
+  // que pode cair no meio da deixa). A materialização cobre o tempo do avatar começar a falar.
+  if (window.aneEntrada) window.aneEntrada.disparar();
   // Avatar ao vivo: a voz vai para a Simli, que devolve vídeo + áudio sincronizados
   // (a latência e o estado "falando" são medidos em simli.js, quando o som sai).
   if (window.aneSimli && window.aneSimli.ativo() && window.aneSimli.enviarVoz(new Int16Array(buf))) return;
@@ -325,6 +346,7 @@ function limparReproducao() {
 function alternarMudo() {
   est.mudo = !est.mudo;
   if (est.mudo && est.modo === "auto") enviarJSON({ tipo: "fim_audio" });
+  if (window.aneAnam) window.aneAnam.mudo(est.mudo);
   $("btn-mudo").classList.toggle("ativo", est.mudo);
   $("btn-mudo").querySelector("span").textContent = est.mudo ? "Microfone desligado" : "Microfone";
   aviso(est.mudo ? "Microfone desligado" : "Microfone ligado");
@@ -335,6 +357,7 @@ function alternarModo() {
   est.pttAtivo = false;
   enviarJSON({ tipo: "modo", valor: est.modo });
   if (est.modo === "ptt") enviarJSON({ tipo: "fim_audio" }); // fecha qualquer fala em andamento
+  if (window.aneAnam) window.aneAnam.modoPtt(est.modo === "ptt");
   $("btn-modo").classList.toggle("ativo", est.modo === "ptt");
   $("btn-modo").querySelector("span").textContent = est.modo === "auto" ? "Fala automática" : "Segure ESPAÇO";
   document.body.classList.toggle("modo-ptt", est.modo === "ptt");
@@ -366,6 +389,7 @@ function pttInicio() {
   if (est.modo !== "ptt" || est.pttAtivo || est.mudo) return;
   est.pttAtivo = true;
   limparReproducao();                 // interrompe na hora (o Gemini também detecta e para)
+  if (est.conversaAnam && window.aneAnam) window.aneAnam.pttFalar(true);
   if (window.aneAvatar && window.aneAvatar.ativo()) enviarJSON({ tipo: "interromper" });
 }
 
@@ -375,7 +399,8 @@ function pttFim() {
   est.ultimaVoz = performance.now();
   est.aguardandoAudio = true;
   est.pensandoDesde = est.ultimaVoz;
-  enviarJSON({ tipo: "ptt_fim" });
+  if (est.conversaAnam && window.aneAnam) window.aneAnam.pttFalar(false);
+  else enviarJSON({ tipo: "ptt_fim" });
 }
 
 function comecar() {

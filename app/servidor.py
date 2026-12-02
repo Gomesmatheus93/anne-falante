@@ -16,6 +16,7 @@ from fastapi.staticfiles import StaticFiles
 
 from .config import RAIZ, carregar
 from .gemini_sessao import Ponte
+from .ponte_claude import PonteClaude
 
 (RAIZ / "logs").mkdir(exist_ok=True)
 logging.basicConfig(
@@ -68,12 +69,31 @@ async def anam_sessao():
     A chave fica aqui; a página recebe só o token temporário."""
     if provedor_ao_vivo() != "anam":
         return JSONResponse({"ativo": False, "motivo": "Anam não está em uso"}, headers=SEM_CACHE)
-    corpo = {
-        "personaConfig": {
+    if CFG.conversa_anam():
+        # Anam completo: o Anam ouve (transcrição em português) e fala com voz própria;
+        # quem escreve as respostas é o Claude, pela página (llmId CUSTOMER_CLIENT_V1).
+        persona = {
+            "avatarId": CFG.anam_avatar,
+            "avatarModel": CFG.anam_modelo,
+            "voiceId": CFG.anam_voz,
+            "llmId": "CUSTOMER_CLIENT_V1",
+            "languageCode": "pt",
+            "skipGreeting": True,
+            "voiceDetectionOptions": {
+                "endOfSpeechSensitivity": CFG.anam_fim_fala,
+                "silenceBeforeSkipTurnSeconds": 0,       # não fala sozinha quando a sala fica quieta
+                "silenceBeforeSessionEndSeconds": 300,   # 5 min sem ninguém falar: encerra (economiza minutos)
+            },
+        }
+    else:
+        # passthrough: a voz do Gemini move a boca da avatar
+        persona = {
             "avatarId": CFG.anam_avatar,
             "avatarModel": CFG.anam_modelo,
             "enableAudioPassthrough": True,
-        },
+        }
+    corpo = {
+        "personaConfig": persona,
         "maxSessions": 3,            # o SDK tenta até 3 vezes se a conexão falhar
         "sessionOptions": {"videoQuality": "high"},
     }
@@ -96,7 +116,8 @@ async def anam_sessao():
         log.warning("Anam: não foi possível criar a sessão: %s", e)
         return JSONResponse({"ativo": False, "motivo": str(e)}, headers=SEM_CACHE)
     log.info("Anam: sessão criada (avatar %s, modelo %s)", CFG.anam_avatar, CFG.anam_modelo)
-    return JSONResponse({"ativo": True, "session_token": dados["sessionToken"]}, headers=SEM_CACHE)
+    return JSONResponse({"ativo": True, "session_token": dados["sessionToken"],
+                         "conversa": CFG.conversa_anam()}, headers=SEM_CACHE)
 
 
 SIMLI_URL = "https://api.simli.ai"
@@ -185,6 +206,7 @@ async def avatar():
         "video_falando_inicio": cfg.get("video_falando_inicio"),
         "boca_atraso_ms": cfg.get("boca_atraso_ms", 0),
         "ao_vivo": provedor_ao_vivo(),
+        "entrada_digital": CFG.entrada_digital,
     }, headers=SEM_CACHE)
 
 
@@ -192,14 +214,23 @@ async def avatar():
 async def ws(websocket: WebSocket):
     await websocket.accept()
     log.info("navegador conectado")
-    await Ponte(websocket, CFG).rodar()
+    if CFG.conversa_anam():
+        await PonteClaude(websocket, CFG).rodar()
+    else:
+        await Ponte(websocket, CFG).rodar()
 
 
 def main():
     avatar = {"anam": "Anam",
               "liveavatar": "HeyGen LiveAvatar" + (" (sandbox)" if CFG.liveavatar_sandbox else ""),
               "simli": "Simli"}.get(provedor_ao_vivo(), "vídeos locais")
-    print(f"\n  Ane ao vivo em http://localhost:{CFG.porta}  (modelo {CFG.modelo}, voz {CFG.voz}, avatar: {avatar})\n")
+    if CFG.conversa_anam():
+        modo = f"Anam ouve e fala, Claude pensa ({CFG.claude_modelo})"
+    elif CFG.usar_claude():
+        modo = f"Gemini ouve e fala ({CFG.modelo}, voz {CFG.voz}), Claude pensa ({CFG.claude_modelo}), avatar: {avatar}"
+    else:
+        modo = f"Gemini ({CFG.modelo}, voz {CFG.voz}), avatar: {avatar}"
+    print(f"\n  Ane ao vivo em http://localhost:{CFG.porta}  — {modo}\n")
     uvicorn.run(app, host="127.0.0.1", port=CFG.porta, log_level="warning")
 
 
