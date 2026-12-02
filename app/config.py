@@ -24,6 +24,8 @@ class Config:
     modelo: str
     voz: str
     porta: int
+    host: str                # 127.0.0.1 no computador; 0.0.0.0 na nuvem (Render define PORT)
+    senha: str               # SENHA_PAGINA: se definida, a página pede senha (obrigatório na nuvem)
     # Detecção de fala (VAD) no servidor do Gemini
     vad_inicio: str          # "alta" ou "baixa": sensibilidade para perceber que você começou a falar
     vad_fim: str             # "alta" ou "baixa": sensibilidade para perceber que você parou
@@ -85,7 +87,9 @@ def carregar() -> Config:
         chave=os.getenv("GEMINI_API_KEY", "").strip(),
         modelo=os.getenv("GEMINI_MODEL", "gemini-3.8-live").strip(),
         voz=os.getenv("GEMINI_VOZ", "Kore").strip(),
-        porta=_num("PORTA", 8000, int),
+        porta=_num("PORT", 0, int) or _num("PORTA", 8000, int),
+        host=os.getenv("HOST", "").strip() or ("0.0.0.0" if os.getenv("PORT") else "127.0.0.1"),
+        senha=os.getenv("SENHA_PAGINA", "").strip(),
         vad_inicio=os.getenv("VAD_SENSIBILIDADE_INICIO", "alta").strip().lower(),
         vad_fim=os.getenv("VAD_SENSIBILIDADE_FIM", "alta").strip().lower(),
         vad_silencio_ms=_num("VAD_SILENCIO_MS", 350, int),
