@@ -76,6 +76,11 @@ body.modo-video #avatar { height: min(112vh, 190vw); margin-bottom: -14vh; }
   box-shadow: inset 0 0 calc(30px + var(--energia) * 90px) color-mix(in srgb, var(--cor) calc(15% + var(--energia) * 45%), transparent);
 }
 .quadro-vivo video { width: 100%; height: 100%; object-fit: cover; object-position: 50% 35%; display: block; }
+/* último quadro da Ane, parado, enquanto a sessão do Anam é trocada (static/anam.js) */
+.quadro-vivo canvas.anam-congelado {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  object-fit: cover; object-position: 50% 35%; display: none;
+}
 body.modo-ao-vivo .quadro-vivo.em-uso { opacity: 1; }
 body.modo-ao-vivo #avatar { opacity: 0 !important; }
 .quadro-vivo { z-index: 1; }

@@ -57,6 +57,7 @@ class Config:
     anam_conversa: bool
     anam_voz: str            # voiceId do Anam (voz feminina brasileira)
     anam_fim_fala: float     # 0 a 1: quão rápido o Anam decide que você terminou de falar
+    anam_sessao_max: float   # segundos que uma sessão do Anam dura no plano (grátis 180)
 
     def conversa_anam(self) -> bool:
         return self.anam_conversa and self.usar_claude() and self.provedor_ao_vivo() == "anam"
@@ -109,4 +110,5 @@ def carregar() -> Config:
         anam_conversa=os.getenv("ANAM_CONVERSA", "1").strip().lower() not in ("0", "nao", "não", "false", "off"),
         anam_voz=os.getenv("ANAM_VOZ", "").strip() or "76b011eb-f2bd-5800-a226-c26a3336cbe7",   # Raquel (BR)
         anam_fim_fala=_num("ANAM_FIM_FALA", 0.6),
+        anam_sessao_max=_num("ANAM_SESSAO_MAX", 180),
     )

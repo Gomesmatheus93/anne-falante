@@ -117,7 +117,8 @@ async def anam_sessao():
         return JSONResponse({"ativo": False, "motivo": str(e)}, headers=SEM_CACHE)
     log.info("Anam: sessão criada (avatar %s, modelo %s)", CFG.anam_avatar, CFG.anam_modelo)
     return JSONResponse({"ativo": True, "session_token": dados["sessionToken"],
-                         "conversa": CFG.conversa_anam()}, headers=SEM_CACHE)
+                         "conversa": CFG.conversa_anam(), "sessao_max_s": CFG.anam_sessao_max},
+                        headers=SEM_CACHE)
 
 
 SIMLI_URL = "https://api.simli.ai"

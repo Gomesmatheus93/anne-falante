@@ -369,6 +369,7 @@ function reiniciar() {
   est.aguardandoAudio = true;
   limparLegenda();
   enviarJSON({ tipo: "reiniciar" });
+  if (window.aneAnam) window.aneAnam.tentarDeNovo();
   aviso("Conversa reiniciada");
 }
 
