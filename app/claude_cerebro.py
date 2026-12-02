@@ -105,7 +105,7 @@ class CerebroClaude:
             completa = True
             if not partes:
                 log.warning("Claude não respondeu (motivo=%s)", motivo)
-                partes.append("Meu chefe, a plateia riu e eu perdi o fim. Repete?")
+                partes.append("Flávio, a plateia riu e eu perdi o fim. Repete?")
                 yield partes[0]
         finally:
             dito = "".join(partes).strip()

@@ -22,7 +22,7 @@ const TROCA_FORCADA_MS = 15000;        // faltando isso para o limite, troca ass
 const SILENCIO_PARA_TROCAR_MS = 1500;
 const TROCAR_SE_VOZ_MS = 300000;       // sala parada há mais de 5 min: deixa a sessão acabar (economiza minutos)
 const CONGELADO_MAX_MS = 20000;        // não voltou em 20 s: mostra a foto de espera
-const FALA_PERDIDA = "Desculpa, meu chefe, eu travei por um segundinho. Pode repetir?";
+const FALA_PERDIDA = "Desculpa, Flávio, eu travei por um segundinho. Pode repetir?";
 
 const an = {
   cliente: null, entrada: null, ativo: false, conectando: false, semUso: false,

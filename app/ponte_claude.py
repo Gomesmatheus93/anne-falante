@@ -23,7 +23,7 @@ from .config import Config
 
 log = logging.getLogger("ane")
 
-FALA_DE_ERRO = "Meu chefe, tive um probleminha de conexão aqui. Pode repetir?"
+FALA_DE_ERRO = "Flávio, tive um probleminha de conexão aqui. Pode repetir?"
 
 
 class PonteClaude:
