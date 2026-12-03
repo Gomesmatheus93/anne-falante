@@ -20,6 +20,7 @@ from fastapi import WebSocket
 from google import genai
 from google.genai import types
 
+from . import conversas
 from .claude_cerebro import FERRAMENTA, INSTRUCAO_VOZ, CerebroClaude, ferramenta_gemini, mensagem_amigavel_claude
 from .config import RAIZ, Config
 from .liveavatar import SessaoLiveAvatar
@@ -107,6 +108,7 @@ class Ponte:
     def __init__(self, ws: WebSocket, cfg: Config):
         self.ws = ws
         self.cfg = cfg
+        self.sessao_conversa = conversas.nova_sessao()
         self.cliente = genai.Client(api_key=cfg.chave, http_options={"api_version": "v1beta"})
         self.entrada: asyncio.Queue = asyncio.Queue()
         self.saida: asyncio.Queue = asyncio.Queue()
@@ -304,7 +306,9 @@ class Ponte:
             elif tipo == "latencia":
                 log.info("latência total no navegador: %s ms", dados.get("ms"))
             elif tipo == "diag":
-                log.info("diagnóstico do navegador: %s", json.dumps(dados, ensure_ascii=False))
+                # o relatório periódico (a cada 5 s, tem "mic_max") só no modo detalhado: senão enche o log
+                nivel = logging.DEBUG if "mic_max" in dados else logging.INFO
+                log.log(nivel, "diagnóstico do navegador: %s", json.dumps(dados, ensure_ascii=False))
 
     # ---------- Gemini ----------
     async def _enviar_gemini(self, sessao):
@@ -434,11 +438,14 @@ class Ponte:
                     # Turno que só chamou o Claude: a fala vem no próximo turno. Não avisa a página
                     # (ela continua "pensando") nem conta como "encerrou sem responder".
                     log.info("turno: você=%r | consultando o Claude...", self.texto_usuario.strip())
+                    asyncio.create_task(conversas.registrar(self.sessao_conversa, "pessoa", self.texto_usuario))
                     self.texto_usuario = ""
                 elif sc.turn_complete:
                     log.info("turno: você=%r | Ane=%r | áudio=%.1f s | motivo=%s",
                              self.texto_usuario.strip(), self.texto_ane.strip(),
                              self.audio_no_turno / 48000, sc.turn_complete_reason)
+                    asyncio.create_task(conversas.registrar(self.sessao_conversa, "pessoa", self.texto_usuario))
+                    asyncio.create_task(conversas.registrar(self.sessao_conversa, "ane", self.texto_ane))
                     if not self.audio_no_turno:
                         log.warning("o Gemini encerrou o turno SEM responder")
                     self.texto_usuario = self.texto_ane = ""

@@ -3,6 +3,8 @@ fastapi>=0.115
 uvicorn[standard]>=0.30
 python-dotenv>=1.0
 anthropic>=2.16
+# Banco onde as conversas ficam guardadas no Render (DATABASE_URL):
+psycopg[binary]>=3.2
 # Só para os scripts de terminal (teste_terminal.py e comparar_vozes.py):
 sounddevice>=0.5
 numpy>=1.26

@@ -15,9 +15,10 @@ import urllib.request
 
 import uvicorn
 from fastapi import FastAPI, Request, WebSocket
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 
+from . import conversas
 from .config import RAIZ, carregar
 from .gemini_sessao import Ponte
 from .ponte_claude import PonteClaude
@@ -268,6 +269,15 @@ async def avatar():
         "ao_vivo": provedor_ao_vivo(),
         "entrada_digital": CFG.entrada_digital,
     }, headers=SEM_CACHE)
+
+
+@app.get("/relatorio")
+async def relatorio(formato: str = "html"):
+    """Tudo o que foi falado com a Ane (protegido pela senha da página)."""
+    if formato == "md":
+        return Response(await conversas.relatorio_md(), media_type="text/markdown; charset=utf-8",
+                        headers={**SEM_CACHE, "Content-Disposition": 'attachment; filename="conversas_com_a_ane.md"'})
+    return HTMLResponse(await conversas.relatorio_html(), headers=SEM_CACHE)
 
 
 @app.websocket("/ws")

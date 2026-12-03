@@ -18,6 +18,7 @@ import logging
 
 from fastapi import WebSocket
 
+from . import conversas
 from .claude_cerebro import CerebroClaude, mensagem_amigavel_claude
 from .config import Config
 
@@ -33,6 +34,7 @@ class PonteClaude:
         self.cerebro = CerebroClaude(cfg.anthropic_chave, cfg.claude_modelo, cfg.claude_esforco)
         self.tarefa: asyncio.Task | None = None
         self._trava = asyncio.Lock()
+        self.sessao = conversas.nova_sessao()
 
     async def _enviar(self, dados: dict):
         async with self._trava:
@@ -76,23 +78,35 @@ class PonteClaude:
                 elif tipo == "latencia":
                     log.info("latência total no navegador: %s ms", dados.get("ms"))
                 elif tipo == "diag":
-                    log.info("diagnóstico do navegador: %s", json.dumps(dados, ensure_ascii=False))
+                    # o relatório periódico (a cada 5 s, tem "mic_max") só no modo detalhado: senão enche o log
+                    nivel = logging.DEBUG if "mic_max" in dados else logging.INFO
+                    log.log(nivel, "diagnóstico do navegador: %s", json.dumps(dados, ensure_ascii=False))
         finally:
             self._cancelar()
             log.info("navegador desconectado")
 
     async def _responder(self, id_: str, texto: str):
         log.info("Flávio: %r", texto)
+        asyncio.create_task(conversas.registrar(self.sessao, "pessoa", texto))
         enviou = False
+        partes: list[str] = []
+        obs = ""
         try:
             async for pedaco in self.cerebro.falar(texto):
                 enviou = True
+                partes.append(pedaco)
                 await self._enviar({"tipo": "resposta", "id": id_, "texto": pedaco})
         except asyncio.CancelledError:
+            obs = "interrompida"
             raise
         except Exception as e:
             log.warning("erro ao consultar o Claude: %r", e)
+            obs = "erro: " + type(e).__name__
             await self._enviar({"tipo": "erro", "mensagem": mensagem_amigavel_claude(e)})
             if not enviou:
+                partes.append(FALA_DE_ERRO)
                 await self._enviar({"tipo": "resposta", "id": id_, "texto": FALA_DE_ERRO})
+        finally:
+            # grava em segundo plano (não atrasa a resposta, nem quando ela é interrompida)
+            asyncio.create_task(conversas.registrar(self.sessao, "ane", "".join(partes), obs))
         await self._enviar({"tipo": "resposta_fim", "id": id_})
