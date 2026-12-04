@@ -1,12 +1,19 @@
-google-genai>=3.6.1
-fastapi>=0.115
-uvicorn[standard]>=0.30
-python-dotenv>=1.0
-anthropic>=2.16
+# Versões travadas (testadas). Não use ">=": em 04/12/2026 a opentelemetry-api 1.46.0 (dependência
+# da fastapi) saiu com uma mudança que derrubava todas as páginas (Internal Server Error) no Render.
+# constraints.txt trava também as dependências das dependências.
+-c constraints.txt
+google-genai==3.6.1
+fastapi==0.165.0
+starlette==1.10.0
+uvicorn[standard]==0.55.0
+websockets==17.4
+pydantic==2.14.4
+python-dotenv==1.2.4
+anthropic==2.16.0
 # Banco onde as conversas ficam guardadas no Render (DATABASE_URL):
-psycopg[binary]>=3.2
+psycopg[binary]==3.3.9
 # Só para os scripts de terminal (teste_terminal.py e comparar_vozes.py):
-sounddevice>=0.5
-numpy>=1.26
+sounddevice==0.5.6
+numpy==2.5.5
 # Só para gerar_videos.py (precisa também do ffmpeg instalado no sistema):
-pillow>=10
+pillow==13.0.0
